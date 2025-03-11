@@ -1,7 +1,55 @@
+# KafkaStream [python]
+
+## Prerequisites
+
+Before proceeding, ensure you have the following tools installed:
+
+- Rancher Desktop – Required for running Kubernetes locally (alternative to Docker Desktop). Please keep it running.
+- Azure CLI (az) – Used to interact with Azure services and manage resources.
+- Terraform – Infrastructure as Code (IaC) tool for provisioning Azure resources.
+- Helm - Helps you manage Kubernetes applications. Helm Charts help you define, install, and upgrade them.
+
 ## 1. Create a Storage Account in Azure for Terraform State
+
 Terraform requires a remote backend to store its state file. Follow these steps:
 
-### **Option 1: Using Azure Portal (Web UI)**
+### **Option 1: Using Azure CLI [Recommended]**
+
+1. **Log in to Azure:**  
+
+```bash
+az login
+```  
+
+This will open a browser for authentication.
+
+2. **Select Your Azure Subscription (if multiple exist):**  
+
+```bash
+az account set --subscription "<YOUR_SUBSCRIPTION_ID>"
+```  
+
+3. **Create a Resource Group:**  
+This is only used for storing Terraform state files. Terraform will create the necessary resource groups later.
+
+```bash
+az group create --name <RESOURCE_GROUP_NAME> --location <AZURE_REGION>
+```  
+
+4. **Create a Storage Account:**  
+
+```bash
+az storage account create --name <STORAGE_ACCOUNT_NAME> --resource-group <RESOURCE_GROUP_NAME> --location <AZURE_REGION> --sku Standard_LRS
+```  
+
+5. **Create a Storage Container:**  
+
+```bash
+az storage container create --name <CONTAINER_NAME> --account-name <STORAGE_ACCOUNT_NAME>
+```  
+
+### **Option 2: Using Azure Portal (Web UI)**
+
 1. **Log in to [Azure Portal](https://portal.azure.com/)**  
 2. Navigate to **Resource Groups** and click **Create**.  
 3. Enter a **Resource Group Name**, select a **Region**, and click **Review + Create**.  
@@ -13,168 +61,434 @@ Terraform requires a remote backend to store its state file. Follow these steps:
    - **Performance**: Standard  
    - **Redundancy**: Locally Redundant Storage (LRS)  
 6. Click **Review + Create** and then **Create**.  
-7. Once created, go to the **Storage Account** → **Containers** → Click **+ Container**.  
-8. Name it `tfstate` (as example) and set **Access Level** to Private.  
-
-### **Option 2: Using Azure CLI**
-1. **Log in to Azure:**  
-   ```bash
-   az login
-   ```  
-   This will open a browser for authentication.
-
-2. **Select Your Azure Subscription (if multiple exist):**  
-   ```bash
-   az account set --subscription "<YOUR_SUBSCRIPTION_ID>"
-   ```  
-
-3. **Create a Resource Group:**  
-   ```bash
-   az group create --name <RESOURCE_GROUP_NAME> --location <AZURE_REGION>
-   ```  
-
-4. **Create a Storage Account:**  
-   ```bash
-   az storage account create --name <STORAGE_ACCOUNT_NAME> --resource-group <RESOURCE_GROUP_NAME> --location <AZURE_REGION> --sku Standard_LRS
-   ```  
-
-5. **Create a Storage Container:**  
-   ```bash
-   az storage container create --name <CONTAINER_NAME> --account-name <STORAGE_ACCOUNT_NAME>
-   ```  
+7. Once created, go to the **Storage Account** → **Data Storage** → **Containers** → Click **+ Container**.  
+8. Name it `tfstate` (as example) and set **Access Level** to **Private**.  
+9. To get `<STORAGE_ACCOUNT_KEY>`: Navigate to your **Storage Account** →**Security & Networking** → **Access Keys**. Press `show` button on `key1`
 
 ## 2. Get Your Azure Subscription ID
 
 ### **Option 1: Using Azure Portal (Web UI)**
+
 1. **Go to [Azure Portal](https://portal.azure.com/)**  
 2. Click on **Subscriptions** in the left-hand menu.  
 3. You will see a list of your subscriptions.  
 4. Choose the subscription you want to use and copy the **Subscription ID**.  
 
 ### **Option 2: Using Azure CLI**
-Retrieve it using Azure CLI:  
+
+- Retrieve it using Azure CLI:  
+
 ```bash
 az account show --query id --output tsv
-```  
+```
 
 ## 3. Update Terraform Configuration
+
 Modify `main.tf` and replace placeholders with your actual values.
 
-- **Edit the backend block in `main.tf`:**
-  ```hcl
+- Get a Storage Account Key (`<STORAGE_ACCOUNT_KEY>`):
+
+```bash
+az storage account keys list --resource-group <RESOURCE_GROUP_NAME> --account-name <STORAGE_ACCOUNT_NAME> --query "[0].value"
+```
+
+- **Edit the backend block in `main.tf` :**
+
+```hcl
   terraform {
     backend "azurerm" {
       resource_group_name  = "<RESOURCE_GROUP_NAME>"
       storage_account_name = "<STORAGE_ACCOUNT_NAME>"
       container_name       = "<CONTAINER_NAME>"
-      key                  = "terraform.tfstate"
+      key                  = "<STORAGE_ACCOUNT_KEY>"
     }
   }
   provider "azurerm" {
     features {}
     subscription_id = "<SUBSCRIPTION_ID>"
   }
-  ```  
+```  
 
 ## 4. Deploy Infrastructure with Terraform
-Run the following Terraform commands:
+
+- Run the following Terraform commands:
 
 ```bash
 terraform init
+```  
+
+```bash
 terraform plan -out terraform.plan
+```  
+
+```bash
 terraform apply terraform.plan
 ```  
 
+- To see the resource group that was created by terraform (`<RESOURCE_GROUP_NAME_CREATED_BY_TERRAFORM>`) run the command:
+
+```bash
+terraform output resource_group_name
+```
+
 ## 5. Verify Resource Deployment in Azure
+
 After Terraform completes, verify that resources were created:
 
 1. **Go to the [Azure Portal](https://portal.azure.com/)**  
-2. Navigate to **Resource Groups** → **Find `<RESOURCE_GROUP_NAME>`**  
+2. Navigate to **Resource Groups** → **Find `<RESOURCE_GROUP_NAME_CREATED_BY_TERRAFORM>`**  
 3. Check that the resources (Storage Account, Databricks, etc.) are created.  
 
-Alternatively, check via CLI:  
+Alternatively, check via CLI:
+
 ```bash
-az resource list --output table
-az resource list --resource-group <RESOURCE_GROUP_NAME> --output table
-``` 
-## 6. Generate Kubeconfig file (auth file for communication with AKS)
+az resource list --resource-group <RESOURCE_GROUP_NAME_CREATED_BY_TERRAFORM> --output table
+```
+
+## 6. Setup Confluent for the Kubernetes
+
+1. Generate kubeconfig file run the command (in folder `terraform`):
+
 ```bash
-terraform output -raw kube_config > kubeconfig.yaml
-``` 
+terraform output -raw aks_kubeconfig > kubeconfig.yaml
+```
+
 It will generate the file kubeconfig.yaml in current directory.
 
-To make this file as default use the command:
+2. To make this file as default (in current seession) use the command:
+
 ```bash
 export KUBECONFIG=$(pwd)/kubeconfig.yaml
-``` 
-You can adapt this command for you OS and env.
-## 7. Install Confluent Hub Client
-  - You can find the installation manual [here](https://docs.confluent.io/home/connect/confluent-hub/client.html)
-  - Create a custom docker image
-  - For running the azure connector, you can create your own docker image. Create your azure connector image and build it.
+```
 
-## 8. Launch Confluent for Kubernetes
-### Create a namespace
-- Create the namespace to use:
-  ```bash
-  kubectl create namespace confluent
-  ```
-- Set this namespace to default for your Kubernetes context:
-  ```bash
-  kubectl config set-context --current --namespace confluent
-  ```
-### Install Confluent for Kubernetes
+3. Switch to the project kubernetes namespace:
+
+```bash
+kubectl config set-context --current --namespace confluent
+```
+
+4. Install Confluent for Kubernetes
+
 - Add the Confluent for Kubernetes Helm repository:
-  ```bash
-  helm repo add confluentinc https://packages.confluent.io/helm
-  helm repo update
-  ```
+
+```bash
+helm repo add confluentinc https://packages.confluent.io/helm
+helm repo update
+ ```
+
 - Install Confluent for Kubernetes:
-  ```bash
-  helm upgrade --install confluent-operator confluentinc/confluent-for-kubernetes
-  ```
-## 9. Create your own connector's image
-- Create your own connector's docker image using provided Dockerfile and use it in confluent-platform.yaml
-### Install Confluent Platform
+
+```bash
+helm upgrade --install confluent-operator confluentinc/confluent-for-kubernetes
+```
+
+## 7. Configure and Use Azure Container Registry (ACR)
+
+Azure Container Registry (ACR) is used to store container images before deploying them to AKS.
+
+1. Get the `<ACR_NAME>` run the following command:
+
+```bash
+terraform output acr_login_server
+```
+
+2. Authenticate with ACR.
+
+Change the `<ACR_NAME>` with the output from the step `1`
+
+```bash
+az acr login --name <ACR_NAME>
+```
+
+## 8. Build and push `azure-connector` into ACR
+
+1. Go into folder `connectors/`, modify the Dockerfile if required.
+2. ⚠️ To build the Docker image, choose the correct command based on your CPU architecture: 
+
+    <details>
+    <summary><code>Linux</code>, <code>Windows</code>, <code>&lt;Intel-based macOS&gt;</code> (<i>click to expand</i>)</summary>
+
+    ```bash
+    docker build -t <ACR_NAME>/azure-connector:latest .
+    ```
+
+    </details>
+    <details>
+    <summary><code>macOS</code> with <code>M1/M2/M3</code> <code>&lt;ARM-based&gt;</code>  (<i>click to expand</i>)</summary>
+
+    ```bash
+    docker build --platform linux/amd64 -t <ACR_NAME>/azure-connector:latest .
+    ```
+
+    </details>
+
+3. Push Docker Image to ACR:
+
+```bash
+docker push <ACR_NAME>/azure-connector
+```
+
+4. Verify Image in ACR:
+
+```bash
+az acr repository list --name <ACR_NAME> --output table
+```
+
+## 9.  Install Confluent Platform
+
+- Go into `root` folder. Modify the file `confluent-platform.yaml` and replace the placeholder with actual value:
+
+```yaml
+    image:
+    ⦙ application: <ACR_NAME>/azure-connector:latest
+    ⦙ init: confluentinc/confluent-init-container:2.10.0
+    dependencies:
+```
+
 - Install all Confluent Platform components:
-  ```bash
-  kubectl apply -f ./confluent-platform.yaml
-  ```
+
+```bash
+kubectl apply -f confluent-platform.yaml
+```
+
 - Install a sample producer app and topic:
-  ```bash
-  kubectl apply -f ./producer-app-data.yaml
-  ```
+
+```bash
+kubectl apply -f producer-app-data.yaml
+```
+
 - Check that everything is deployed:
-  ```bash
-  kubectl get pods -o wide 
-  ```
+
+```bash
+kubectl get pods -o wide 
+```
+
 ### View Control Center
+
 - Set up port forwarding to Control Center web UI from local machine:
-  ```bash
-  kubectl port-forward controlcenter-0 9021:9021
-  ```
+
+```bash
+kubectl port-forward controlcenter-0 9021:9021 &>/dev/null &
+```
+
 - Browse to Control Center: [http://localhost:9021](http://localhost:9021)
+
 ## 10. Create a kafka topic
-- The topic should have at least 3 partitions because the azure blob storage has 3 partitions. Name the new topic: "expedia".
-## 11. Prepare the azure connector configuration
-## 12. Upload the connector file through the API
-## 13. Implement you KStream application
-- Kafka Stream application made via [faust library](https://github.com/robinhood/faust)
-- Build [KStream Docker Image](Dockerfile) - insert valid Azure image registry here
-  ```bash
-  $ docker build -t image-registry/your-project-id/kstream-app:1.0
-  ```
-- Push KStream image to Container Registry
-  ```bash
-  $ docker push image-registry/your-project-id/kstream-app:1.0
-  ```
-- Run you KStream app container in the K8s kluster alongside with Kafka Connect. Don't forger to update [Kubernetes deployment](kstream-app.yaml)
-  with valid registry for your image
-  ```bash
-  $ kubectl create -f kstream-app.yaml
-  ```
-## 14. Destroy Infrastructure (Optional)
-To remove all deployed resources, run:
+
+The topic should have at least 3 partitions because the azure blob storage has 3 partitions. Name the new topic: `expedia`.
+
+- Create a connection for kafka:
+
+```bash
+kubectl port-forward connect-0 8083:8083 &>/dev/null &
+```
+
+- for Windows OS run the additional command:
+
+```bash
+Remove-item alias:curl
+```
+
+- execute below command to create Kafka topic with a name 'expedia'
+
+```bash
+kubectl exec kafka-0 -c kafka -- bash -c "/usr/bin/kafka-topics --create --topic expedia --replication-factor 3 --partitions 3 --bootstrap-server kafka:9092"
+```
+
+## 11. Upload the data files into Azure Conatainers
+
+1. Log in to [Azure Portal](https://portal.azure.com/)
+2. Go to your STORAGE account => Data Storage => Containers
+
+- to get actual STORAGE account name, you can run a command from the terraform folder:
+
+```bash
+terraform output storage_account_name
+```
+
+3. Choose the conatiner `data`  
+4. You should see the upload button
+5. Upload the `data` files here.
+6. The folder structure should be like:
+
+```bash
+    <YOUR_DIR_NAME_WHERE_IS_TOPIC_LOCATED>
+    └── topics
+        └── <TOPIC_NAME>
+            ├── partition=0
+            │   └── example+0+0000000000.avro
+            ├── partition=1
+            │   └── example+1+0000000000.avro
+            └── partition=2
+                └── example+2+0000000000.avro
+```
+
+## 12. Prepare the `azure connector` configuration file
+
+Modify the file `/terraform/azure-source-cc.json` (example file located in folder `connectors`)
+
+- Modify Kafka Connect to read data from storage container into Kafka topic (`expedia`)
+- Use this tutorial [Azure Blob Storage Source Connector for Confluent Platform](https://docs.confluent.io/kafka-connect-azure-blob-storage-source/current/index.html) & [Google Cloud Storage Source Connector for Confluent Platform](https://docs.confluent.io/kafka-connectors/gcs-source/current)
+- Before uploading data into Kafka topic, please, mask time from the date field using MaskField transformer like: 2015-08-18 12:37:10 -> 0000-00-00 00:00:00. Use this tutorial [Kafka Connect MaskField](https://docs.confluent.io/kafka-connectors/transforms/current/maskfield.html)
+- placeholders in the file must be updated and also add parameters for MaskField
+
+```yaml
+    "bootstrap.servers"                 = "kafka:9071"
+    "topics"                            = "PUT_YOUR_TOPIC_NAME_HERE"
+    "topics.dir"                        = "PUT_YOUR_DIR_NAME_WHERE_IS_TOPIC_LOCATED"
+    // please add your MaskField configs here
+```
+
+## 13. Upload the connector file through the API
+
+- go into folder `terraform`
+
+```bash
+curl -s -X POST -H "Content-Type:application/json" --data @azure-source-cc.json http://localhost:8083/connectors
+```
+
+## 14. Verify the messages in Kafka
+
+- Browse to Control Center: [http://localhost:9021](http://localhost:9021)
+- Go into Cluster => Topics
+- Choose your topic name
+- In the `messages` tab you should able to see incoming messages
+
+## 15. Create an output kafka topic
+
+- Create topic with 3 partitions because the topic `expedia` has 3 partitions. Name the new topic: `expedia_ext`:
+
+```bash
+kubectl exec kafka-0 -c kafka -- bash -c "/usr/bin/kafka-topics --create --topic expedia_ext --replication-factor 3 --partitions 3 --bootstrap-server kafka:9092"
+```
+
+## 16. Deploy Stream application
+
+1. Go into folder `./src/`
+2. Modify the file `main.py` if requiried. (Verify the Kafka topic names)
+3. ⚠️ To build the Docker image, choose the correct command based on your CPU architecture: 
+
+    <details>
+    <summary><code>Linux</code>, <code>Windows</code>, <code>&lt;Intel-based macOS&gt;</code> (<i>click to expand</i>)</summary>
+    
+    ```bash
+    docker build -t <ACR_NAME>/stream-app:latest .
+    ```
+    
+    </details>
+    <details>
+    <summary><code>macOS</code> with <code>M1/M2/M3</code> <code>&lt;ARM-based&gt;</code>  (<i>click to expand</i>)</summary>
+    
+    ```bash
+    docker build --platform linux/amd64 -t <ACR_NAME>/stream-app:latest .
+    ```
+    
+    </details>
+
+4. Push Docker Image to ACR:
+
+```bash
+docker push <ACR_NAME>/stream-app:latest
+```
+
+5. Deploy Stream Application into AKS
+
+- go back into git `root` folder.
+- modify the file `stream-app.yaml` (change the placeholder):
+
+```yaml
+    13   ⦙ ⦙ ⦙ app: kstream-app
+    14   ⦙ spec:
+    15   ⦙ ⦙ containers:
+    16   ⦙ ⦙ ⦙ - name: kstream-app
+    17   ⦙ ⦙ ⦙ ⦙ image: <ACR_NAME>/stream-app:latest
+```
+
+- deploy stream application by command:
+
+```bash
+kubectl apply -f stream-app.yaml
+```
+
+## 17. Verify the messages in Kafka
+
+- Browse to Control Center: [http://localhost:9021](http://localhost:9021)
+- Go into Cluster => Topics
+- Choose topic name `expedia_ext`
+- In the `messages` tab you should able to see messages
+
+## 18.Visualize Data from Kafka Topic `expedia_ext` with KSQL
+
+To work with KSQL, follow these steps:
+
+1. Start by running the following command to access the KSQL command prompt:
+
+```bash
+kubectl exec -it ksqldb-0 -- ksql
+```
+
+You will be redirected in KSQL command promt.
+
+2. Create a stream from `expedia_ext` topic:
+
+```sql
+    CREATE STREAM expedia_stream (
+        id BIGINT,
+        hotel_id BIGINT,
+        stay_category VARCHAR
+    ) WITH (
+        KAFKA_TOPIC='expedia_ext',
+        VALUE_FORMAT='JSON'
+    );
+```
+
+If successful, you should see the message: `Stream created`.
+
+3. Create table from stream as select query:
+
+```sql
+    CREATE TABLE hotels_count AS
+    SELECT
+        stay_category,
+        COUNT(hotel_id) AS hotels_amount,
+        COUNT_DISTINCT(hotel_id) AS distinct_hotels
+    FROM expedia_stream
+    GROUP BY stay_category;
+```
+
+If successful, you should see the message: `Created query with ID ...`
+
+4. Retrieve the total number of hotels (`hotel_id`) and the number of distinct hotels per category:
+
+```sql
+    SELECT * FROM hotels_count EMIT CHANGES;
+```
+
+This will return a table with results.
+
+5. To visualize the data in the UI:
+
+- Open Control Center [http://localhost:9021](http://localhost:9021)
+- Navigate to  `Cluster` => `ksqlDB` => open the tab `Flow`
+
+## 19. Destroy Infrastructure
+
+- Clean Kubernetes Resources run from the git `root` folder:
+
+```bash
+kubectl delete -f producer-app-data.yaml
+```
+
+```bash
+kubectl delete -f confluent-platform.yaml
+```
+
+```bash
+helm uninstall confluent-operator
+```
+
+- To remove all Azure deployed resources, run from the `terraform` folder:
+
 ```bash
 terraform destroy
 ```
