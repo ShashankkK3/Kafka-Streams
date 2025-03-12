@@ -364,8 +364,8 @@ kubectl exec kafka-0 -c kafka -- bash -c "/usr/bin/kafka-topics --create --topic
 
 ## 16. Deploy Stream application
 
-1. Go into folder `./src/`
-2. Modify the file `main.py` if requiried. (Verify the Kafka topic names)
+1. Go into git `root` folder
+2. Modify the file `/src/main.py` if requiried. (Verify the Kafka topic names)
 3. ⚠️ To build the Docker image, choose the correct command based on your CPU architecture: 
 
     <details>
@@ -393,7 +393,6 @@ docker push <ACR_NAME>/stream-app:latest
 
 5. Deploy Stream Application into AKS
 
-- go back into git `root` folder.
 - modify the file `stream-app.yaml` (change the placeholder):
 
 ```yaml
