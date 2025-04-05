@@ -9,6 +9,8 @@ Before proceeding, ensure you have the following tools installed:
 - Terraform – Infrastructure as Code (IaC) tool for provisioning Azure resources.
 - Helm - Helps you manage Kubernetes applications. Helm Charts help you define, install, and upgrade them.
 
+📘 Follow the full setup instructions for [Windows environment setup](./setup-windows.md)
+
 📌 **Important Guidelines**
 Please read the instructions carefully before proceeding. Follow these guidelines to avoid mistakes:
 
@@ -187,26 +189,40 @@ Alternatively, check via CLI:
 az resource list --resource-group <RESOURCE_GROUP_NAME_CREATED_BY_TERRAFORM> --output table
 ```
 
-## 6. Setup Confluent for the Kubernetes
+## 6. Retrieve kubeconfig.yaml and Set It as Default
 
-1. Generate kubeconfig file run the command (in folder `terraform`):
+1. Extract `kubeconfig.yaml` from the directory `/terraform`:
+
+First we need to recieve the current `<AKS_NAME>`,run a command:
 
 ```bash
-terraform output -raw aks_kubeconfig > kubeconfig.yaml
+terraform output -raw aks_name
 ```
 
-It will generate the file kubeconfig.yaml in current directory.
-
-2. To make this file as default (in current seession) use the command:
+Then we need to get `<RESOURCE_GROUP_NAME_CREATED_BY_TERRAFORM>`, run a commands:
 
 ```bash
-export KUBECONFIG=$(pwd)/kubeconfig.yaml
+terraform output resource_group_name
+```
+
+2. Set `kubeconfig.yaml` as Default for kubectl in Current Terminal Session:
+
+Before run change the placeholders:
+
+```bash
+az aks get-credentials --resource-group <RESOURCE_GROUP_NAME_CREATED_BY_TERRAFORM> --name <AKS_NAME>
 ```
 
 3. Switch to the project kubernetes namespace:
 
 ```bash
 kubectl config set-context --current --namespace confluent
+```
+
+Verify Kubernetes Cluster Connectivity:
+
+```bash
+kubectl get nodes
 ```
 
 4. Install Confluent for Kubernetes
@@ -299,7 +315,8 @@ kubectl apply -f confluent-platform.yaml
 kubectl apply -f producer-app-data.yaml
 ```
 
-- Check that everything is deployed:
+- Check that everything is deployed (all pods should be in the `Running` state and have a ready status of `1/1`):
+It will take approximately **15–20 minutes** to set up all resources.
 
 ```bash
 kubectl get pods -o wide 
@@ -309,9 +326,22 @@ kubectl get pods -o wide
 
 - Set up port forwarding to Control Center web UI from local machine:
 
-```bash
-kubectl port-forward controlcenter-0 9021:9021 &>/dev/null &
-```
+    <details>
+    <summary><code>Linux</code>, <code>MacOS</code> (<i>click to expand</i>)</summary>
+
+    ```bash
+    kubectl port-forward controlcenter-0 9021:9021 &>/dev/null &
+    ```
+
+    </details>
+    <details>
+    <summary><code>Windows - [powershell]</code></code>  (<i>click to expand</i>)</summary>
+
+    ```bash
+    Start-Process powershell -WindowStyle Hidden -ArgumentList 'kubectl port-forward controlcenter-0 9021:9021 *> $null'
+    ```
+
+    </details>
 
 - Browse to Control Center: [http://localhost:9021](http://localhost:9021)
 
@@ -321,15 +351,22 @@ The topic should have at least 3 partitions because the azure blob storage has 3
 
 - Create a connection for kafka:
 
-```bash
-kubectl port-forward connect-0 8083:8083 &>/dev/null &
-```
+    <details>
+    <summary><code>Linux</code>, <code>MacOS</code> (<i>click to expand</i>)</summary>
 
-- for Windows OS run the additional command:
+    ```bash
+    kubectl port-forward connect-0 8083:8083 &>/dev/null &
+    ```
 
-```bash
-Remove-item alias:curl
-```
+    </details>
+    <details>
+    <summary><code>Windows - [powershell]</code></code>  (<i>click to expand</i>)</summary>
+
+    ```bash
+    Start-Process powershell -WindowStyle Hidden -ArgumentList 'kubectl port-forward connect-0 8083:8083 *> $null'
+    ```
+
+    </details>
 
 - execute below command to create Kafka topic with a name 'expedia'
 
@@ -383,11 +420,30 @@ Modify the file `/terraform/azure-source-cc.json` (example file located in folde
 
 ## 13. Upload the connector file through the API
 
-- go into folder `terraform`
+- go into folder `terraform`, and run a command depends on your OS:
 
-```bash
-curl -s -X POST -H "Content-Type:application/json" --data @azure-source-cc.json http://localhost:8083/connectors
-```
+    <details>
+    <summary><code>Linux</code>, <code>MacOS</code> (<i>click to expand</i>)</summary>
+
+    ```bash
+    curl -s -X POST -H "Content-Type:application/json" --data @azure-source-cc.json http://localhost:8083/connectors
+    ```
+
+    </details>
+    <details>
+    <summary><code>Windows - [powershell]</code>  (<i>click to expand</i>)</summary>
+
+    ```bash
+    Remove-item alias:curl
+    ```
+
+    then:
+
+    ```bash
+    curl -s -X POST -H "Content-Type:application/json" --data @azure-source-cc.json http://localhost:8083/connectors
+    ```
+
+    </details>
 
 ## 14. Verify the messages in Kafka
 
