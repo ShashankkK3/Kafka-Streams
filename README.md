@@ -10,6 +10,7 @@ Before proceeding, ensure you have the following tools installed:
 - Helm - Helps you manage Kubernetes applications. Helm Charts help you define, install, and upgrade them.
 
 📘 Follow the full setup instructions for [Windows environment setup](./setup-windows.md)
+🍎 Follow the full setup instructions for [MacOS environment setup](./setup-macos.md)
 
 📌 **Important Guidelines**
 Please read the instructions carefully before proceeding. Follow these guidelines to avoid mistakes:
