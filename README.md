@@ -9,8 +9,9 @@ Before proceeding, ensure you have the following tools installed:
 - Terraform – Infrastructure as Code (IaC) tool for provisioning Azure resources.
 - Helm - Helps you manage Kubernetes applications. Helm Charts help you define, install, and upgrade them.
 
-📘 Follow the full setup instructions for [Windows environment setup](./setup-windows.md)
-🍎 Follow the full setup instructions for [MacOS environment setup](./setup-macos.md)
+📘 Follow the full setup instructions for [Windows environment setup](./setup-windows.md)<br>
+🍎 Follow the full setup instructions for [MacOS environment setup](./setup-macos.md)<br>
+🐧 Follow the full setup instructions for [Ubuntu 24.10 environment setup](./setup-ubuntu.md)
 
 📌 **Important Guidelines**
 Please read the instructions carefully before proceeding. Follow these guidelines to avoid mistakes:
