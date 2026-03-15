@@ -1,17 +1,17 @@
 # Setup azurerm as a state backend
 terraform {
   backend "azurerm" {
-    resource_group_name  = "<RESOURCE_GROUP_NAME>"
-    storage_account_name = "<STORAGE_ACCOUNT_NAME>" # Provide Storage Account name, where Terraform Remote state is stored
-    container_name       = "<CONTAINER_NAME>"
-    key                  = "<STORAGE_ACCOUNT_KEY>"
+    resource_group_name  = "kafkastream-rg"
+    storage_account_name = "kafkastore123" # Provide Storage Account name, where Terraform Remote state is stored
+    container_name       = "data"
+    key                  = "EMcLgOevz5QcTfD0uub//l8mRyrH/+z8dVPuXivtsxk/MJWPsU63gf3upB8oV31Eu7yL/ijkRJTy+AStqXur4A=="
   }
 }
 
 # Configure the Microsoft Azure Provider
 provider "azurerm" {
   features {}
-  subscription_id = "<SUBSCRIPTION_ID>"
+  subscription_id = "ec37f367-1c1a-40ca-aab7-bffa34f7c896"
 }
 
 locals {
@@ -91,7 +91,7 @@ resource "azurerm_kubernetes_cluster" "bdcc" {
   default_node_pool {
     name       = "default"
     node_count = 1
-    vm_size    = "Standard_D3_v2"
+    vm_size    = "Standard_D4s_v3"
   }
 
   identity {

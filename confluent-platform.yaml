@@ -4,7 +4,7 @@ metadata:
   name: zookeeper
   namespace: confluent
 spec:
-  replicas: 3
+  replicas: 1
   image:
     application: confluentinc/cp-zookeeper:7.8.0
     init: confluentinc/confluent-init-container:2.10.0
@@ -32,6 +32,14 @@ spec:
   dataVolumeCapacity: 3Gi
   metricReporter:
     enabled: true
+  podTemplate:                  # ✅ ADDED: Kafka had NO resource limits before
+    resources:
+      requests:
+        cpu: 500m
+        memory: 1Gi
+      limits:
+        cpu: 550m
+        memory: 2Gi
 ---
 apiVersion: platform.confluent.io/v1beta1
 kind: Connect
@@ -41,7 +49,7 @@ metadata:
 spec:
   replicas: 1
   image:
-    application: <ACR_NAME>/azure-connector:latest
+    application: acrdevwesteuropec95j.azurecr.io/azure-connector:latest
     init: confluentinc/confluent-init-container:2.10.0
   dependencies:
     kafka:

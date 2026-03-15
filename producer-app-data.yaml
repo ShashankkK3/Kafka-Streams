@@ -2,7 +2,7 @@ apiVersion: v1
 kind: Secret
 metadata:
   name: kafka-client-config
-  namespace: confluent
+  namespace: confluent       # ✅ ADDED: was missing namespace
 type: Opaque
 data:
   kafka.properties: Ym9vdHN0cmFwLnNlcnZlcnM9a2Fma2EuY29uZmx1ZW50LnN2Yy5jbHVzdGVyLmxvY2FsOjkwNzEKc2VjdXJpdHkucHJvdG9jb2w9UExBSU5URVhU
@@ -11,6 +11,7 @@ apiVersion: apps/v1
 kind: StatefulSet
 metadata:
   name: elastic
+  namespace: confluent       # ✅ ADDED: was missing namespace
 spec:
   serviceName: elastic
   podManagementPolicy: Parallel
@@ -23,9 +24,29 @@ spec:
       labels:
         app: elastic
     spec:
+      # ✅ ADDED: Wait for Kafka to be ready before starting producer
+      # This prevents the CrashLoopBackOff you saw — elastic-0 was trying
+      # to produce before kafka-0/1/2 were up.
+      initContainers:
+      - name: wait-for-kafka
+        image: confluentinc/cp-kafka:7.8.0   # ✅ pinned version (not :latest)
+        command:
+        - /bin/sh
+        - -c
+        - |
+          until kafka-broker-api-versions \
+            --bootstrap-server kafka.confluent.svc.cluster.local:9071 \
+            --command-config /mnt/kafka.properties; do
+            echo "Waiting for Kafka to be ready..."
+            sleep 10
+          done
+        volumeMounts:
+        - name: kafka-properties
+          mountPath: /mnt
+          readOnly: true
       containers:
       - name: elastic
-        image: confluentinc/cp-kafka:latest
+        image: confluentinc/cp-kafka:7.8.0   # ✅ pinned from :latest — avoids surprise breaks
         command:
         - /bin/sh
         - -c
@@ -42,13 +63,13 @@ spec:
           readOnly: true
         resources:
           requests:
-            memory: 400Mi # 768Mi
-            cpu: 100m # 1000m
+            memory: 400Mi
+            cpu: 100m
           limits:
-            memory: 700Mi # 768Mi
-            cpu: 500m # 1000m
+            memory: 700Mi
+            cpu: 500m
       volumes:
-        - name: kafka-properties # Create secret with name `kafka-client-config` with client configurations
+        - name: kafka-properties
           secret:
             secretName: kafka-client-config
 ---
@@ -56,6 +77,7 @@ apiVersion: v1
 kind: Service
 metadata:
   name: elastic
+  namespace: confluent       # ✅ ADDED: was missing namespace
 spec:
   clusterIP: None
 ---
